@@ -43,6 +43,7 @@ class DefaultsManager:
                 "negative_prompt": "text, watermark",
                 "lora_name": "PixelArtRedmond15V-PixelArt-PIXARFK.safetensors",
                 "lora_strength": 0.9,
+                "pixel_size": 4,
             },
             "audio": {
                 "steps": 50,

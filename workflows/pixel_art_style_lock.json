@@ -110,11 +110,25 @@
       "title": "VAE Decode"
     }
   },
+  "9": {
+    "inputs": {
+      "image": [
+        "7",
+        0
+      ],
+      "palette_hex": "PARAM_STR_PALETTE_HEX",
+      "pixel_size": "PARAM_INT_PIXEL_SIZE"
+    },
+    "class_type": "PaletteLockPixelSnap",
+    "_meta": {
+      "title": "Palette Lock + Pixel Snap (enforced palette, issue #23)"
+    }
+  },
   "8": {
     "inputs": {
       "filename_prefix": "ComfyUI",
       "images": [
-        "7",
+        "9",
         0
       ]
     },

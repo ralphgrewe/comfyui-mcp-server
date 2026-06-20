@@ -1,6 +1,6 @@
 {
   "name": "Pixel Art Style Lock",
-  "description": "Reusable style-lock workflow: locked Public-Prompts-Pixel-Model checkpoint + reused PixelArtRedmond LoRA. Use this instead of bare generate_image for any asset that must match the studio's pixel-art look (see #19/#21).",
+  "description": "Reusable style-lock workflow: locked Public-Prompts-Pixel-Model checkpoint + reused PixelArtRedmond LoRA + enforced palette-quantization/pixel-snap post-step. Use this instead of bare generate_image for any asset that must match the studio's pixel-art look (see #19/#21/#23). palette_hex is required and per-game (e.g. a game's art-bible hex table) — there is no studio-wide default, so the palette is enforced rather than merely steered.",
   "defaults": {
     "negative_prompt": "text, watermark",
     "seed": 0,
@@ -10,13 +10,15 @@
     "cfg": 8.0,
     "sampler_name": "euler",
     "lora_name": "PixelArtRedmond15V-PixelArt-PIXARFK.safetensors",
-    "lora_strength": 0.9
+    "lora_strength": 0.9,
+    "pixel_size": 4
   },
   "constraints": {
     "width": { "min": 64, "max": 2048, "step": 64 },
     "height": { "min": 64, "max": 2048, "step": 64 },
     "steps": { "min": 1, "max": 100 },
     "cfg": { "min": 1.0, "max": 20.0 },
-    "lora_strength": { "min": -2.0, "max": 2.0 }
+    "lora_strength": { "min": -2.0, "max": 2.0 },
+    "pixel_size": { "min": 1, "max": 64 }
   }
 }

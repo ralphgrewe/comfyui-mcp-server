@@ -41,6 +41,8 @@ PLACEHOLDER_DESCRIPTIONS = {
     "fps": "Frames per second for video output. Default: 16.",
     "lora_name": "Style-lock LoRA filename (e.g., 'PixelArtRedmond15V-PixelArt-PIXARFK.safetensors').",
     "lora_strength": "LoRA strength applied to both model and CLIP (-2.0-2.0). Default: 0.9.",
+    "palette_hex": "Comma-separated #RRGGBB colors the output is snapped onto, e.g. a game's art-bible hex table (required, per-game — no studio-wide default; this is what makes the palette enforced rather than steered).",
+    "pixel_size": "Pixel-snap block size in source pixels (box-downscale + nearest-upscale for crisp edges). Default: 4.",
 }
 DEFAULT_OUTPUT_KEYS = ("images", "image", "gifs", "gif")
 AUDIO_OUTPUT_KEYS = ("audio", "audios", "sound", "files")
@@ -399,6 +401,7 @@ class WorkflowManager:
                         "seconds", "lyrics_strength",  # Audio-specific optional params
                         "duration", "fps",  # Video-specific optional params
                         "lora_name", "lora_strength",  # Style-lock optional params
+                        "pixel_size",  # Palette-lock optional params (palette_hex stays required)
                     }
                     is_required = param_name not in optional_params
                     parameter = WorkflowParameter(
