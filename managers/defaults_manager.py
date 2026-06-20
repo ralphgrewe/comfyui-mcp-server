@@ -41,6 +41,8 @@ class DefaultsManager:
                 "denoise": 1.0,
                 "model": "v1-5-pruned-emaonly.ckpt",
                 "negative_prompt": "text, watermark",
+                "lora_name": "PixelArtRedmond15V-PixelArt-PIXARFK.safetensors",
+                "lora_strength": 0.9,
             },
             "audio": {
                 "steps": 50,

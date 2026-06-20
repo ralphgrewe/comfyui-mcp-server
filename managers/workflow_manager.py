@@ -39,6 +39,8 @@ PLACEHOLDER_DESCRIPTIONS = {
     "lyrics_strength": "How strongly lyrics influence audio generation (0.0-1.0). Default: 0.99.",
     "duration": "Video duration in seconds. Default: 5.",
     "fps": "Frames per second for video output. Default: 16.",
+    "lora_name": "Style-lock LoRA filename (e.g., 'PixelArtRedmond15V-PixelArt-PIXARFK.safetensors').",
+    "lora_strength": "LoRA strength applied to both model and CLIP (-2.0-2.0). Default: 0.9.",
 }
 DEFAULT_OUTPUT_KEYS = ("images", "image", "gifs", "gif")
 AUDIO_OUTPUT_KEYS = ("audio", "audios", "sound", "files")
@@ -289,6 +291,8 @@ class WorkflowManager:
             return definitions
 
         for workflow_path in sorted(self.workflows_dir.glob("*.json")):
+            if workflow_path.name.endswith(".meta.json"):
+                continue
             try:
                 with open(workflow_path, "r", encoding="utf-8") as handle:
                     workflow = json.load(handle)
@@ -393,7 +397,8 @@ class WorkflowManager:
                         "seed", "width", "height", "model", "steps", "cfg",
                         "sampler_name", "scheduler", "denoise", "negative_prompt",
                         "seconds", "lyrics_strength",  # Audio-specific optional params
-                        "duration", "fps"  # Video-specific optional params
+                        "duration", "fps",  # Video-specific optional params
+                        "lora_name", "lora_strength",  # Style-lock optional params
                     }
                     is_required = param_name not in optional_params
                     parameter = WorkflowParameter(
