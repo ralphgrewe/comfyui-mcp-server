@@ -44,6 +44,9 @@ class DefaultsManager:
                 "lora_name": "PixelArtRedmond15V-PixelArt-PIXARFK.safetensors",
                 "lora_strength": 0.9,
                 "pixel_size": 4,
+                "controlnet_image": "example.png",
+                "controlnet_model": "control_v11p_sd15_canny_fp16.safetensors",
+                "controlnet_strength": 0.0,
             },
             "audio": {
                 "steps": 50,

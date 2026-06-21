@@ -11,7 +11,10 @@
     "sampler_name": "euler",
     "lora_name": "PixelArtRedmond15V-PixelArt-PIXARFK.safetensors",
     "lora_strength": 0.9,
-    "pixel_size": 4
+    "pixel_size": 4,
+    "controlnet_image": "example.png",
+    "controlnet_model": "control_v11p_sd15_canny_fp16.safetensors",
+    "controlnet_strength": 0.0
   },
   "constraints": {
     "width": { "min": 64, "max": 2048, "step": 64 },
@@ -19,6 +22,7 @@
     "steps": { "min": 1, "max": 100 },
     "cfg": { "min": 1.0, "max": 20.0 },
     "lora_strength": { "min": -2.0, "max": 2.0 },
-    "pixel_size": { "min": 1, "max": 64 }
+    "pixel_size": { "min": 1, "max": 64 },
+    "controlnet_strength": { "min": 0.0, "max": 10.0 }
   }
 }

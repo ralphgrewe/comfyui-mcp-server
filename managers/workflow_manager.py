@@ -43,6 +43,9 @@ PLACEHOLDER_DESCRIPTIONS = {
     "lora_strength": "LoRA strength applied to both model and CLIP (-2.0-2.0). Default: 0.9.",
     "palette_hex": "Comma-separated #RRGGBB colors the output is snapped onto, e.g. a game's art-bible hex table (required, per-game — no studio-wide default; this is what makes the palette enforced rather than steered).",
     "pixel_size": "Pixel-snap block size in source pixels (box-downscale + nearest-upscale for crisp edges). Default: 4.",
+    "controlnet_image": "Reference image filename (in ComfyUI's input/ dir) to derive a Canny edge map from for spatial control (silhouette/pose/layout). Default: 'example.png' (a no-op placeholder — pair with controlnet_strength > 0 to actually apply control).",
+    "controlnet_model": "ControlNet model filename (e.g. 'control_v11p_sd15_canny_fp16.safetensors'). Default: 'control_v11p_sd15_canny_fp16.safetensors'.",
+    "controlnet_strength": "How strongly the ControlNet-derived edge map constrains the output (0.0-10.0). 0.0 (default) cleanly bypasses the branch — set > 0 with controlnet_image to lock a silhouette/pose/layout.",
 }
 DEFAULT_OUTPUT_KEYS = ("images", "image", "gifs", "gif")
 AUDIO_OUTPUT_KEYS = ("audio", "audios", "sound", "files")
@@ -402,6 +405,7 @@ class WorkflowManager:
                         "duration", "fps",  # Video-specific optional params
                         "lora_name", "lora_strength",  # Style-lock optional params
                         "pixel_size",  # Palette-lock optional params (palette_hex stays required)
+                        "controlnet_image", "controlnet_model", "controlnet_strength",  # ControlNet branch (#24) — bypassable, all optional
                     }
                     is_required = param_name not in optional_params
                     parameter = WorkflowParameter(
