@@ -47,6 +47,9 @@ class DefaultsManager:
                 "controlnet_image": "example.png",
                 "controlnet_model": "control_v11p_sd15_canny_fp16.safetensors",
                 "controlnet_strength": 0.0,
+                "upscale_scale": 1,
+                "upscale_use_esrgan": False,
+                "upscale_model": "RealESRGAN_x4plus.pth",
             },
             "audio": {
                 "steps": 50,

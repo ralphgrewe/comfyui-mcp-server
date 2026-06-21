@@ -46,6 +46,9 @@ PLACEHOLDER_DESCRIPTIONS = {
     "controlnet_image": "Reference image filename (in ComfyUI's input/ dir) to derive a Canny edge map from for spatial control (silhouette/pose/layout). Default: 'example.png' (a no-op placeholder — pair with controlnet_strength > 0 to actually apply control).",
     "controlnet_model": "ControlNet model filename (e.g. 'control_v11p_sd15_canny_fp16.safetensors'). Default: 'control_v11p_sd15_canny_fp16.safetensors'.",
     "controlnet_strength": "How strongly the ControlNet-derived edge map constrains the output (0.0-10.0). 0.0 (default) cleanly bypasses the branch — set > 0 with controlnet_image to lock a silhouette/pose/layout.",
+    "upscale_scale": "Integer upscale factor applied via crisp nearest-neighbor sampling (1-16). Default: 1 (no-op). Used when upscale_use_esrgan is False.",
+    "upscale_use_esrgan": "Use a Real-ESRGAN model (upscale_model) instead of integer nearest-neighbor for the upscale stage. Default: False — for pixel art, integer NN usually beats ESRGAN at preserving crisp, on-palette edges.",
+    "upscale_model": "Real-ESRGAN (or compatible) upscale model filename in ComfyUI's models/upscale_models dir. Only used when upscale_use_esrgan is True (the branch is lazily skipped otherwise, so no model file is required by default).",
 }
 DEFAULT_OUTPUT_KEYS = ("images", "image", "gifs", "gif")
 AUDIO_OUTPUT_KEYS = ("audio", "audios", "sound", "files")
@@ -406,6 +409,7 @@ class WorkflowManager:
                         "lora_name", "lora_strength",  # Style-lock optional params
                         "pixel_size",  # Palette-lock optional params (palette_hex stays required)
                         "controlnet_image", "controlnet_model", "controlnet_strength",  # ControlNet branch (#24) — bypassable, all optional
+                        "upscale_scale", "upscale_use_esrgan", "upscale_model",  # Upscale stage (#25) — bypassable, all optional
                     }
                     is_required = param_name not in optional_params
                     parameter = WorkflowParameter(

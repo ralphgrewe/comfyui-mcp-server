@@ -1,6 +1,6 @@
 {
   "name": "Pixel Art Style Lock",
-  "description": "Reusable style-lock workflow: locked Public-Prompts-Pixel-Model checkpoint + reused PixelArtRedmond LoRA + enforced palette-quantization/pixel-snap post-step. Use this instead of bare generate_image for any asset that must match the studio's pixel-art look (see #19/#21/#23). palette_hex is required and per-game (e.g. a game's art-bible hex table) — there is no studio-wide default, so the palette is enforced rather than merely steered.",
+  "description": "Reusable style-lock workflow: locked Public-Prompts-Pixel-Model checkpoint + reused PixelArtRedmond LoRA + enforced palette-quantization/pixel-snap post-step + an upscale-to-in-game-resolution stage (integer nearest-neighbor by default, or Real-ESRGAN, re-snapped to the palette afterward). Use this instead of bare generate_image for any asset that must match the studio's pixel-art look (see #19/#21/#23/#25). palette_hex is required and per-game (e.g. a game's art-bible hex table) — there is no studio-wide default, so the palette is enforced rather than merely steered.",
   "defaults": {
     "negative_prompt": "text, watermark",
     "seed": 0,
@@ -14,7 +14,10 @@
     "pixel_size": 4,
     "controlnet_image": "example.png",
     "controlnet_model": "control_v11p_sd15_canny_fp16.safetensors",
-    "controlnet_strength": 0.0
+    "controlnet_strength": 0.0,
+    "upscale_scale": 1,
+    "upscale_use_esrgan": false,
+    "upscale_model": "RealESRGAN_x4plus.pth"
   },
   "constraints": {
     "width": { "min": 64, "max": 2048, "step": 64 },
@@ -23,6 +26,7 @@
     "cfg": { "min": 1.0, "max": 20.0 },
     "lora_strength": { "min": -2.0, "max": 2.0 },
     "pixel_size": { "min": 1, "max": 64 },
-    "controlnet_strength": { "min": 0.0, "max": 10.0 }
+    "controlnet_strength": { "min": 0.0, "max": 10.0 },
+    "upscale_scale": { "min": 1, "max": 16 }
   }
 }
