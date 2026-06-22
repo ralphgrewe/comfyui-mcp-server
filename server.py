@@ -18,6 +18,7 @@ from managers.defaults_manager import DefaultsManager
 from managers.publish_manager import PublishConfig, PublishManager
 from managers.workflow_manager import WorkflowManager
 from tools.asset import register_asset_tools
+from tools.candidates import register_candidate_tools
 from tools.configuration import register_configuration_tools
 from tools.generation import register_workflow_generation_tools, register_regenerate_tool
 from tools.job import register_job_tools
@@ -196,6 +197,7 @@ register_workflow_tools(mcp, workflow_manager, comfyui_client, defaults_manager,
 register_asset_tools(mcp, asset_registry)
 register_workflow_generation_tools(mcp, workflow_manager, comfyui_client, defaults_manager, asset_registry)
 register_regenerate_tool(mcp, comfyui_client, asset_registry)
+register_candidate_tools(mcp, workflow_manager, comfyui_client, defaults_manager)
 register_job_tools(mcp, comfyui_client, asset_registry)
 # Always register publish tools (unconditional)
 if publish_manager:
