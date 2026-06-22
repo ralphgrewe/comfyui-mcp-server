@@ -27,6 +27,7 @@ from managers.publish_manager import (
     validate_comfyui_output_root,
     validate_manifest_key,
     validate_target_filename,
+    validate_target_subdir,
 )
 
 
@@ -805,3 +806,125 @@ class TestPublishIntegration:
         entry2 = json.loads(lines[1])
         assert entry1["target_filename"] == "test1.webp"
         assert entry2["target_filename"] == "test2.webp"
+
+
+class TestValidateTargetSubdir:
+    """Tests for validate_target_subdir"""
+
+    def test_valid_subdirs(self):
+        assert validate_target_subdir("games/unicorn-math/assets") is True
+        assert validate_target_subdir("a") is True
+        assert validate_target_subdir("a/b/c") is True
+
+    def test_rejects_absolute(self):
+        assert validate_target_subdir("/etc/passwd") is False
+
+    def test_rejects_traversal(self):
+        assert validate_target_subdir("../escape") is False
+        assert validate_target_subdir("games/../../escape") is False
+
+    def test_rejects_empty_segments(self):
+        assert validate_target_subdir("games//assets") is False
+        assert validate_target_subdir("") is False
+
+
+class TestPublishBaseDir:
+    """Tests for the per-call target_subdir / publish_base_dir bridge (issue #15)"""
+
+    def _config_with_isolated_persistence(self, tmp_path, monkeypatch):
+        config_dir = tmp_path / "mcp-config"
+        config_file = config_dir / "publish_config.json"
+        monkeypatch.setattr('managers.publish_manager.get_publish_config_dir', lambda: config_dir)
+        monkeypatch.setattr('managers.publish_manager.get_publish_config_file', lambda: config_file)
+
+    def test_publish_base_dir_unset_by_default(self, tmp_path, monkeypatch):
+        self._config_with_isolated_persistence(tmp_path, monkeypatch)
+        config = PublishConfig(project_root=tmp_path, publish_root=tmp_path / "publish")
+        assert config.publish_base_dir is None
+
+    def test_set_publish_base_dir_persists_and_loads(self, tmp_path, monkeypatch):
+        self._config_with_isolated_persistence(tmp_path, monkeypatch)
+        base_dir = tmp_path / "studio-root"
+        base_dir.mkdir()
+
+        config = PublishConfig(project_root=tmp_path, publish_root=tmp_path / "publish")
+        manager = PublishManager(config)
+
+        result = manager.set_publish_base_dir(base_dir)
+        assert result["success"] is True
+        assert config.publish_base_dir == base_dir.resolve()
+
+        # A freshly constructed config should pick up the persisted value
+        config2 = PublishConfig(project_root=tmp_path, publish_root=tmp_path / "publish2")
+        assert config2.publish_base_dir == base_dir.resolve()
+
+    def test_set_publish_base_dir_rejects_nonexistent(self, tmp_path, monkeypatch):
+        self._config_with_isolated_persistence(tmp_path, monkeypatch)
+        config = PublishConfig(project_root=tmp_path, publish_root=tmp_path / "publish")
+        manager = PublishManager(config)
+
+        result = manager.set_publish_base_dir(tmp_path / "does-not-exist")
+        assert "error" in result
+        assert config.publish_base_dir is None
+
+    def test_resolve_target_path_with_subdir(self, tmp_path, monkeypatch):
+        self._config_with_isolated_persistence(tmp_path, monkeypatch)
+        base_dir = tmp_path / "studio-root"
+        base_dir.mkdir()
+
+        config = PublishConfig(project_root=tmp_path, publish_root=tmp_path / "publish")
+        manager = PublishManager(config)
+        manager.set_publish_base_dir(base_dir)
+
+        result = manager.resolve_target_path("hero.png", target_subdir="games/unicorn-math/assets")
+        expected = (base_dir / "games" / "unicorn-math" / "assets" / "hero.png").resolve()
+        assert result == expected
+        assert expected.parent.is_dir()  # created on demand
+
+    def test_resolve_target_path_with_subdir_requires_base_dir(self, tmp_path, monkeypatch):
+        self._config_with_isolated_persistence(tmp_path, monkeypatch)
+        config = PublishConfig(project_root=tmp_path, publish_root=tmp_path / "publish")
+        manager = PublishManager(config)
+
+        with pytest.raises(ValueError, match="publish_base_dir is not configured"):
+            manager.resolve_target_path("hero.png", target_subdir="games/unicorn-math/assets")
+
+    def test_resolve_target_path_with_subdir_rejects_traversal(self, tmp_path, monkeypatch):
+        self._config_with_isolated_persistence(tmp_path, monkeypatch)
+        base_dir = tmp_path / "studio-root"
+        base_dir.mkdir()
+
+        config = PublishConfig(project_root=tmp_path, publish_root=tmp_path / "publish")
+        manager = PublishManager(config)
+        manager.set_publish_base_dir(base_dir)
+
+        with pytest.raises(ValueError, match="Invalid target_subdir"):
+            manager.resolve_target_path("hero.png", target_subdir="../../escape")
+
+    def test_copy_asset_with_subdir_writes_outside_publish_root(self, tmp_path, monkeypatch):
+        """The whole point: target_subdir lets a publish land outside publish_root,
+        e.g. directly in a game's assets/ dir bridged into Godot's res://."""
+        self._config_with_isolated_persistence(tmp_path, monkeypatch)
+        output_root = tmp_path / "comfyui" / "output"
+        output_root.mkdir(parents=True)
+        source_file = output_root / "test.png"
+        source_file.write_text("test")
+
+        base_dir = tmp_path / "studio-root"
+        base_dir.mkdir()
+
+        config = PublishConfig(
+            project_root=tmp_path,
+            publish_root=tmp_path / "publish",
+            comfyui_output_root=output_root
+        )
+        manager = PublishManager(config)
+        manager.set_publish_base_dir(base_dir)
+
+        target_path = manager.resolve_target_path("hero.png", target_subdir="games/unicorn-math/assets")
+        result = manager.copy_asset(source_file, target_path, asset_id="asset1", target_filename="hero.png")
+
+        assert target_path.exists()
+        assert target_path.read_text() == "test"
+        assert not is_within(target_path, config.publish_root)
+        assert result["dest_url"] == "/games/unicorn-math/assets/hero.png"

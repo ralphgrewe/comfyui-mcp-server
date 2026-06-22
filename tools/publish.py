@@ -73,12 +73,41 @@ def register_publish_tools(
             - error: Error code if configuration failed
         """
         return publish_manager.set_comfyui_output_root(path)
-    
+
+    @mcp.tool()
+    def set_publish_base_dir(path: str) -> dict:
+        """Set the publish base dir directory in persistent configuration.
+
+        This configures a base directory (once, remembered across server restarts)
+        that enables `publish_asset`'s optional `target_subdir` param: a caller can
+        then publish an asset into any validated relative subdirectory of this base
+        instead of the server's own fixed `publish_root` — e.g. point this at a
+        studio repo root so `target_subdir="games/<game>/assets"` publishes straight
+        into that game's asset folder.
+
+        The path is validated to exist and be a directory; no other shape checks are
+        applied (unlike `set_comfyui_output_root`), since this is a generic base dir
+        rather than a ComfyUI-specific one. Per-call `target_subdir` values are still
+        validated and containment-checked against this base on every `publish_asset`
+        call, so configuring this does not itself allow writes outside the base dir.
+
+        Configuration is stored in the same persistent config file as
+        `set_comfyui_output_root` (see that tool's docstring for the path).
+
+        Args:
+            path: Absolute or relative path to use as the publish base dir
+
+        Returns:
+            Dict with success status and validation results
+        """
+        return publish_manager.set_publish_base_dir(path)
+
     @mcp.tool()
     def publish_asset(
         asset_id: str,
         target_filename: Optional[str] = None,
         manifest_key: Optional[str] = None,
+        target_subdir: Optional[str] = None,
         web_optimize: bool = False,
         max_bytes: int = 600_000,
         overwrite: bool = True
@@ -119,6 +148,11 @@ def register_publish_tools(
                 Must match regex: ^[a-z0-9][a-z0-9._-]{0,63}\.(webp|png|jpg|jpeg)$
             manifest_key: Optional manifest key (required if target_filename omitted).
                 Must match regex: ^[a-z0-9][a-z0-9._-]{0,63}$
+            target_subdir: Optional relative subdirectory under the configured
+                `publish_base_dir` to publish into instead of the default
+                `publish_root` (e.g. "games/unicorn-math/assets"). Requires
+                `publish_base_dir` to be configured first via `set_publish_base_dir`.
+                Must be a relative path with no ".." segments.
             web_optimize: If True, convert to WebP and apply compression (default: False).
                 Only used for images. When False, assets are copied as-is preserving original format.
             max_bytes: Maximum file size in bytes (default: 600000). Only used when web_optimize=True.
@@ -202,7 +236,7 @@ def register_publish_tools(
                     final_target_filename = auto_generate_filename(asset_id, format=source_ext if source_ext else "png")
             
             # Resolve target path
-            target_path = publish_manager.resolve_target_path(final_target_filename)
+            target_path = publish_manager.resolve_target_path(final_target_filename, target_subdir=target_subdir)
             
             # Copy asset with optional compression
             publish_info = publish_manager.copy_asset(

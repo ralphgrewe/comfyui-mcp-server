@@ -24,6 +24,10 @@ logger = logging.getLogger("MCP_Server")
 TARGET_FILENAME_REGEX = re.compile(r'^[a-z0-9][a-z0-9._-]{0,63}\.(webp|png|jpg|jpeg)$')
 # Manifest key validation regex: same as target_filename but no extension
 MANIFEST_KEY_REGEX = re.compile(r'^[a-z0-9][a-z0-9._-]{0,63}$')
+# Target subdir validation: relative POSIX path segments only (kebab-case-ish dirs),
+# no leading "/", no "..", no empty segments. Used to publish into a per-caller
+# location (e.g. a specific game's assets/ dir) under the configured publish_base_dir.
+TARGET_SUBDIR_SEGMENT_REGEX = re.compile(r'^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$')
 
 
 def get_publish_config_dir() -> Path:
@@ -401,6 +405,21 @@ def validate_target_filename(filename: str) -> bool:
     return bool(TARGET_FILENAME_REGEX.match(filename))
 
 
+def validate_target_subdir(subdir: str) -> bool:
+    """Validate a target_subdir string: relative path, no traversal.
+
+    Args:
+        subdir: Relative subdirectory path, e.g. "games/unicorn-math/assets"
+
+    Returns:
+        True if every path segment is safe and non-empty, False otherwise
+    """
+    if not subdir or subdir.startswith("/") or subdir.startswith("\\"):
+        return False
+    segments = subdir.replace("\\", "/").split("/")
+    return all(TARGET_SUBDIR_SEGMENT_REGEX.match(seg) for seg in segments)
+
+
 def validate_manifest_key(key: str) -> bool:
     """Validate manifest key against regex.
     
@@ -463,7 +482,15 @@ class PublishConfig:
         
         # Ensure publish_root exists
         self.publish_root.mkdir(parents=True, exist_ok=True)
-        
+
+        # Optional publish base dir for per-call target_subdir overrides (e.g. a
+        # studio's games/ tree), configured once via the set_publish_base_dir tool.
+        # Unlike publish_root/comfyui_output_root, there is no auto-detection here —
+        # writing outside publish_root must be an explicit, persisted opt-in.
+        persistent_config = load_publish_config()
+        configured_base = persistent_config.get("publish_base_dir")
+        self.publish_base_dir = Path(configured_base).resolve() if configured_base else None
+
         # ComfyUI output root
         # Priority: explicit param > persistent config > auto-detection
         if comfyui_output_root:
@@ -591,17 +618,23 @@ class PublishManager:
         
         return source_real
     
-    def resolve_target_path(self, target_filename: str) -> Path:
+    def resolve_target_path(self, target_filename: str, target_subdir: Optional[str] = None) -> Path:
         """Resolve target path from target_filename.
-        
+
         Args:
             target_filename: Target filename (validated by regex)
-        
+            target_subdir: Optional relative subdirectory under the configured
+                `publish_base_dir` to publish into instead of the default
+                `publish_root` (e.g. a specific game's assets/ dir). Requires
+                `publish_base_dir` to have been set via `set_publish_base_dir`.
+
         Returns:
             Resolved target path
-        
+
         Raises:
-            ValueError: If target_filename is invalid or path is outside publish root
+            ValueError: If target_filename/target_subdir is invalid, publish_base_dir
+                is not configured when target_subdir is given, or the resolved path
+                is outside the relevant base directory
         """
         # Validate filename
         if not validate_target_filename(target_filename):
@@ -609,19 +642,94 @@ class PublishManager:
                 f"Invalid target_filename: '{target_filename}'. "
                 f"Must match regex: ^[a-z0-9][a-z0-9._-]{{0,63}}\\.(webp|png|jpg|jpeg)$"
             )
-        
-        target_path = self.config.publish_root / target_filename
-        
-        # Verify containment within publish root
+
+        if target_subdir is not None:
+            if not self.config.publish_base_dir:
+                raise ValueError(
+                    "target_subdir was given but publish_base_dir is not configured. "
+                    "Call set_publish_base_dir first."
+                )
+            if not validate_target_subdir(target_subdir):
+                raise ValueError(
+                    f"Invalid target_subdir: '{target_subdir}'. Must be a relative path "
+                    f"with no '..' segments, each segment matching ^[a-zA-Z0-9][a-zA-Z0-9._-]{{0,63}}$"
+                )
+            base_dir = self.config.publish_base_dir
+            target_dir = base_dir / target_subdir
+            target_dir.mkdir(parents=True, exist_ok=True)
+            base_real = canonicalize_path(base_dir, must_exist=True)
+        else:
+            target_dir = self.config.publish_root
+            base_real = canonicalize_path(self.config.publish_root, must_exist=True)
+
+        target_path = target_dir / target_filename
+
+        # Verify containment within the relevant base dir
         # Use must_exist=False since target may not exist yet
         target_real = canonicalize_path(target_path, must_exist=False)
-        publish_root_real = canonicalize_path(self.config.publish_root, must_exist=True)
-        if not is_within(target_real, publish_root_real, child_must_exist=False):
+        if not is_within(target_real, base_real, child_must_exist=False):
             raise ValueError(
-                f"Target path {target_real} is outside publish root {publish_root_real}"
+                f"Target path {target_real} is outside base directory {base_real}"
             )
-        
+
         return target_real
+
+    def set_publish_base_dir(self, path: Union[str, Path]) -> Dict[str, Any]:
+        """Set the publish base dir in persistent config.
+
+        This base dir enables `publish_asset`'s optional `target_subdir` param,
+        letting a caller publish into an arbitrary (but validated, relative)
+        subdirectory of this base instead of the fixed `publish_root` — e.g. a
+        studio's `games/<game>/assets/` dir, resolved per call by the caller.
+
+        Args:
+            path: Absolute or relative path to use as the publish base dir
+
+        Returns:
+            Dict with success status and validation results
+        """
+        try:
+            resolved = Path(path).resolve()
+
+            if not resolved.exists():
+                return {
+                    "error": "PUBLISH_BASE_DIR_NOT_FOUND",
+                    "message": f"Path does not exist: {resolved}",
+                    "path": str(resolved)
+                }
+
+            if not resolved.is_dir():
+                return {
+                    "error": "PUBLISH_BASE_DIR_NOT_DIRECTORY",
+                    "message": f"Path is not a directory: {resolved}",
+                    "path": str(resolved)
+                }
+
+            success = save_publish_config({"publish_base_dir": str(resolved)})
+            if not success:
+                return {
+                    "error": "CONFIG_SAVE_FAILED",
+                    "message": f"Failed to save config to {get_publish_config_file()}",
+                    "path": str(resolved)
+                }
+
+            self.config.publish_base_dir = resolved
+
+            logger.info(f"Set publish base dir to: {resolved}")
+
+            return {
+                "success": True,
+                "path": str(resolved),
+                "message": f"Publish base dir configured: {resolved}",
+                "config_file": str(get_publish_config_file())
+            }
+
+        except (OSError, ValueError) as e:
+            return {
+                "error": "INVALID_PATH",
+                "message": f"Invalid path: {e}",
+                "path": str(path)
+            }
     
     def _compress_image(
         self,
@@ -839,13 +947,20 @@ class PublishManager:
             if compression_info.get("final_size") is None:
                 compression_info["final_size"] = bytes_size
             
-            # Determine relative URL (from publish_root)
+            # Determine relative URL (from publish_root, or from publish_base_dir
+            # when the target was resolved via target_subdir)
             try:
                 rel_path = target_path.relative_to(self.config.publish_root)
                 dest_url = f"/gen/{rel_path.as_posix()}"
             except ValueError:
-                # Fallback if relative path calculation fails
-                dest_url = f"/gen/{target_path.name}"
+                if self.config.publish_base_dir:
+                    try:
+                        rel_path = target_path.relative_to(self.config.publish_base_dir)
+                        dest_url = f"/{rel_path.as_posix()}"
+                    except ValueError:
+                        dest_url = f"/gen/{target_path.name}"
+                else:
+                    dest_url = f"/gen/{target_path.name}"
             
             # Infer mime type from extension
             ext = target_path.suffix.lower()
@@ -1000,6 +1115,11 @@ class PublishManager:
                 "path": str(self.config.publish_root),
                 "exists": self.config.publish_root.exists(),
                 "writable": os.access(self.config.publish_root, os.W_OK) if self.config.publish_root.exists() else False
+            },
+            "publish_base_dir": {
+                "path": str(self.config.publish_base_dir) if self.config.publish_base_dir else None,
+                "exists": self.config.publish_base_dir.exists() if self.config.publish_base_dir else False,
+                "configured": self.config.publish_base_dir is not None
             },
             "comfyui_output_root": {
                 "path": str(self.config.comfyui_output_root) if self.config.comfyui_output_root else None,
