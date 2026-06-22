@@ -1,0 +1,97 @@
+{
+  "20": {
+    "inputs": {
+      "image": "PARAM_STR_RAW_IMAGE"
+    },
+    "class_type": "LoadImage",
+    "_meta": {
+      "title": "Load Raw Image (stored pre-style SD output, issue #31)"
+    }
+  },
+  "9": {
+    "inputs": {
+      "image": [
+        "20",
+        0
+      ],
+      "palette_hex": "PARAM_STR_PALETTE_HEX",
+      "pixel_size": "PARAM_INT_PIXEL_SIZE",
+      "dither": "PARAM_STR_DITHER"
+    },
+    "class_type": "PaletteLockPixelSnap",
+    "_meta": {
+      "title": "Palette Lock + Pixel Snap (enforced palette, issue #23/#31)"
+    }
+  },
+  "14": {
+    "inputs": {
+      "image": [
+        "9",
+        0
+      ],
+      "model_name": "PARAM_STR_UPSCALE_MODEL"
+    },
+    "class_type": "ESRGANUpscale",
+    "_meta": {
+      "title": "AI Upscale (Real-ESRGAN branch, issue #25)"
+    }
+  },
+  "16": {
+    "inputs": {
+      "image": [
+        "9",
+        0
+      ],
+      "scale": "PARAM_INT_UPSCALE_SCALE"
+    },
+    "class_type": "IntegerUpscale",
+    "_meta": {
+      "title": "Integer Nearest-Neighbor Upscale branch, issue #25"
+    }
+  },
+  "17": {
+    "inputs": {
+      "switch": "PARAM_BOOL_UPSCALE_USE_ESRGAN",
+      "on_true": [
+        "14",
+        0
+      ],
+      "on_false": [
+        "16",
+        0
+      ]
+    },
+    "class_type": "ComfySwitchNode",
+    "_meta": {
+      "title": "Pick AI vs integer upscale (lazy, issue #25)"
+    }
+  },
+  "18": {
+    "inputs": {
+      "image": [
+        "17",
+        0
+      ],
+      "palette_hex": "PARAM_STR_PALETTE_HEX",
+      "pixel_size": 1,
+      "dither": "PARAM_STR_DITHER"
+    },
+    "class_type": "PaletteLockPixelSnap",
+    "_meta": {
+      "title": "Re-snap to palette after upscale (issue #25/#31)"
+    }
+  },
+  "8": {
+    "inputs": {
+      "filename_prefix": "ComfyUI",
+      "images": [
+        "18",
+        0
+      ]
+    },
+    "class_type": "SaveImage",
+    "_meta": {
+      "title": "Save Image"
+    }
+  }
+}

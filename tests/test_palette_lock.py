@@ -1,8 +1,14 @@
-"""Tests for the palette-lock + pixel-snap custom node (issue #23)"""
+"""Tests for the palette-lock + pixel-snap custom node (issue #23, #31)"""
 import pytest
 from PIL import Image
 
-from comfyui_nodes.palette_lock import _parse_palette_hex, pixelate, snap_to_palette
+from comfyui_nodes.palette_lock import (
+    DITHER_MODES,
+    _parse_palette_hex,
+    _resolve_dither,
+    pixelate,
+    snap_to_palette,
+)
 
 UNICORN_PALETTE = [
     "#1A1A22", "#FAD4E4", "#FFFFFF", "#E8E4F0",
@@ -67,3 +73,75 @@ def test_pixelate_produces_blocky_constant_regions():
 def test_pixelate_noop_for_pixel_size_one():
     img = Image.new("RGB", (4, 4), (10, 20, 30))
     assert list(pixelate(img, pixel_size=1).getdata()) == list(img.getdata())
+
+
+# --- dither parameter (issue #31) ---------------------------------------
+
+
+def _checkerboard_gradient(size=16):
+    """A noisy gradient that forces nearest-color decisions to vary visibly
+    between dithered and non-dithered output (a flat color wouldn't)."""
+    img = Image.new("RGB", (size, size))
+    for y in range(size):
+        for x in range(size):
+            img.putpixel((x, y), (x * 16 % 256, y * 16 % 256, (x + y) * 8 % 256))
+    return img
+
+
+def test_snap_to_palette_default_dither_is_none_unchanged_behavior():
+    img = _checkerboard_gradient()
+    colors = _parse_palette_hex(",".join(UNICORN_PALETTE))
+    default_call = snap_to_palette(img, colors)
+    explicit_none = snap_to_palette(img, colors, dither="none")
+    explicit_enum = snap_to_palette(img, colors, dither=Image.Dither.NONE)
+    assert list(default_call.getdata()) == list(explicit_none.getdata())
+    assert list(default_call.getdata()) == list(explicit_enum.getdata())
+
+
+def test_snap_to_palette_floyd_steinberg_changes_output_vs_none():
+    img = _checkerboard_gradient()
+    colors = _parse_palette_hex(",".join(UNICORN_PALETTE))
+    none_result = list(snap_to_palette(img, colors, dither="none").getdata())
+    dithered_result = list(snap_to_palette(img, colors, dither="floyd_steinberg").getdata())
+    assert none_result != dithered_result
+
+
+def test_snap_to_palette_dithered_output_still_only_uses_palette_colors():
+    img = _checkerboard_gradient()
+    colors = _parse_palette_hex(",".join(UNICORN_PALETTE))
+    dithered = snap_to_palette(img, colors, dither="floyd_steinberg")
+    assert set(dithered.getdata()).issubset(set(colors))
+
+
+def test_resolve_dither_accepts_string_keys_and_enum_members_and_none():
+    assert _resolve_dither("none") == Image.Dither.NONE
+    assert _resolve_dither("NONE") == Image.Dither.NONE
+    assert _resolve_dither("floyd_steinberg") == Image.Dither.FLOYDSTEINBERG
+    assert _resolve_dither(Image.Dither.FLOYDSTEINBERG) == Image.Dither.FLOYDSTEINBERG
+    assert _resolve_dither(None) == Image.Dither.NONE
+
+
+def test_resolve_dither_rejects_unknown_string():
+    with pytest.raises(ValueError):
+        _resolve_dither("bogus_mode")
+
+
+def test_dither_modes_mapping_is_exposed():
+    assert DITHER_MODES["none"] == Image.Dither.NONE
+    assert DITHER_MODES["floyd_steinberg"] == Image.Dither.FLOYDSTEINBERG
+
+
+# --- pure-PIL importability (issue #31 acceptance criteria) -------------
+
+
+def test_palette_lock_module_is_importable_without_torch_or_numpy():
+    """The pure-PIL helpers must stay importable/runnable outside ComfyUI's
+    venv (no torch/numpy at module level), so a future GUI (S6) can call
+    them directly. We can't literally uninstall torch/numpy in this test
+    venv, but we can assert the module itself never imported them at
+    module scope (only PaletteLockPixelSnap.execute does, lazily)."""
+    import comfyui_nodes.palette_lock as module
+
+    assert "torch" not in vars(module)
+    assert "np" not in vars(module)
+    assert "numpy" not in vars(module)

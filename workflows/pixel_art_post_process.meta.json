@@ -1,0 +1,16 @@
+{
+  "name": "Pixel Art Post-Process Only",
+  "description": "Post-process-only counterpart to pixel_art_style_lock (issue #31): re-runs the cheap deterministic styling (palette-quantize/pixel-snap + upscale + re-snap) against an already-stored raw PNG (e.g. one saved by pixel_art_style_lock's 'ComfyUI-raw' SaveImage branch, see #29/#30), with NO checkpoint/LoRA/sampler/VAE nodes at all. Use this to re-style or A/B a raw without re-running SD. palette_hex is required and per-game, same as pixel_art_style_lock. dither lets banding be softened ('none' = the original hard-snap behavior, 'floyd_steinberg' = dithered).",
+  "defaults": {
+    "pixel_size": 4,
+    "dither": "none",
+    "upscale_scale": 1,
+    "upscale_use_esrgan": false,
+    "upscale_model": "RealESRGAN_x4plus.pth"
+  },
+  "constraints": {
+    "pixel_size": { "min": 1, "max": 64 },
+    "upscale_scale": { "min": 1, "max": 16 },
+    "dither": { "enum": ["none", "floyd_steinberg"] }
+  }
+}

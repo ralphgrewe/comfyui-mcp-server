@@ -49,10 +49,45 @@ def _palette_image(colors):
     return pal_im
 
 
-def snap_to_palette(image: Image.Image, colors) -> Image.Image:
-    """Deterministically remap every pixel to the nearest color in ``colors`` (no dither)."""
+# Public string names accepted by ``snap_to_palette``'s ``dither`` arg, mapped to
+# PIL's Image.Dither enum. "none" is the original (and still default) hard-snap
+# behavior — see issue #23. "floyd_steinberg" enables PIL's standard error-diffusion
+# dither, which softens color banding at the cost of no longer mapping every pixel
+# to a single nearest palette color (output pixels are still drawn only from
+# ``colors``, just interleaved to approximate intermediate tones).
+DITHER_MODES = {
+    "none": Image.Dither.NONE,
+    "floyd_steinberg": Image.Dither.FLOYDSTEINBERG,
+}
+
+
+def _resolve_dither(dither):
+    """Accept a DITHER_MODES key (str), a PIL.Image.Dither member, or None (-> NONE)."""
+    if dither is None:
+        return Image.Dither.NONE
+    if isinstance(dither, Image.Dither):
+        return dither
+    try:
+        return DITHER_MODES[str(dither).lower()]
+    except KeyError:
+        raise ValueError(
+            f"dither must be one of {sorted(DITHER_MODES)} or a PIL.Image.Dither "
+            f"member, got {dither!r}"
+        )
+
+
+def snap_to_palette(image: Image.Image, colors, dither=Image.Dither.NONE) -> Image.Image:
+    """Remap every pixel of ``image`` onto the nearest color(s) in ``colors``.
+
+    ``dither`` defaults to no dither (the original, deterministic hard-snap
+    behavior from issue #23: every pixel maps to exactly one nearest palette
+    color, identical output for identical input). Pass "floyd_steinberg" (or
+    ``Image.Dither.FLOYDSTEINBERG``) to enable error-diffusion dithering, which
+    softens visible color banding by interleaving palette colors — see issue #31.
+    """
     pal_im = _palette_image(colors)
-    quantized = image.convert("RGB").quantize(palette=pal_im, dither=Image.Dither.NONE)
+    resolved_dither = _resolve_dither(dither)
+    quantized = image.convert("RGB").quantize(palette=pal_im, dither=resolved_dither)
     return quantized.convert("RGB")
 
 
@@ -90,23 +125,34 @@ class PaletteLockPixelSnap:
                     "INT",
                     {"default": 4, "min": 1, "max": 64, "step": 1},
                 ),
-            }
+            },
+            "optional": {
+                "dither": (
+                    list(DITHER_MODES),
+                    {
+                        "default": "none",
+                        "tooltip": "'none' = original hard-snap (issue #23); "
+                        "'floyd_steinberg' = error-diffusion dither to soften banding (issue #31).",
+                    },
+                ),
+            },
         }
 
     RETURN_TYPES = ("IMAGE",)
     FUNCTION = "execute"
     CATEGORY = "image/postprocessing"
 
-    def execute(self, image, palette_hex: str, pixel_size: int):
+    def execute(self, image, palette_hex: str, pixel_size: int, dither: str = "none"):
         import numpy as np
         import torch
 
         colors = _parse_palette_hex(palette_hex)
+        resolved_dither = _resolve_dither(dither)
         result = torch.zeros_like(image)
         for i in range(image.shape[0]):
             frame = Image.fromarray((image[i].cpu().numpy() * 255).astype(np.uint8), mode="RGB")
             frame = pixelate(frame, pixel_size)
-            frame = snap_to_palette(frame, colors)
+            frame = snap_to_palette(frame, colors, dither=resolved_dither)
             result[i] = torch.from_numpy(np.asarray(frame, dtype=np.float32) / 255.0)
         return (result,)
 
