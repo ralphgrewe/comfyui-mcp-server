@@ -252,5 +252,18 @@
     "_meta": {
       "title": "Save Image"
     }
+  },
+  "19": {
+    "inputs": {
+      "filename_prefix": "ComfyUI-raw",
+      "images": [
+        "7",
+        0
+      ]
+    },
+    "class_type": "SaveImage",
+    "_meta": {
+      "title": "Save Raw SD Output (pre-style, issue #29)"
+    }
   }
 }
